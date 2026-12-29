@@ -27,7 +27,7 @@ spec:
       terminationGracePeriodSeconds: 40
       containers:
         - name: flask-app
-          image: flask-mongodb-app:v1.0.0
+          image: docker.io/tiwariiashish24/flask-mongodb-app:v1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
