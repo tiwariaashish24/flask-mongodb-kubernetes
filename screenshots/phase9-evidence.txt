@@ -1,0 +1,57 @@
+Phase 9 — Final Testing, Security Hardening and Assignment Compliance Audit Evidence
+Captured: 2026-12-29 (plain-text command output; NO Secret values or URIs included)
+
+=== MONGO-0 CGROUP THROTTLING & MEMORY ANALYSIS ===
+nr_periods 12621 | nr_throttled 4259 (33.7%) | throttled_usec 181770099
+mem.current=191819776 (~191.8M) | mem.max=499998720 (500M)
+oom=0 | oom_kill=0 | oom_group_kill=0
+Action: Increased startupProbe, readinessProbe, and livenessProbe timeoutSeconds from 5 to 10 in k8s/mongo-statefulset.yaml.
+Post-apply verification: startupTimeout=10 readyTimeout=10 liveTimeout=10 req={"cpu":"200m","memory":"250M"} lim={"cpu":"500m","memory":"500M"}
+
+=== HPA UNAUTHORIZED WARNING INVESTIGATION ===
+Observed event: 7m47s Warning FailedGetScale horizontalpodautoscaler/flask-hpa Unauthorized
+kube-controller-manager flags: --use-service-account-credentials=true
+kube-apiserver-faralpha log evidence (12:27, 12:28, 13:51, 13:55, 13:58, 15:07, 15:12 UTC):
+  "Unable to authenticate the request" err="[invalid bearer token, service account token has expired]"
+Affected internal controllers (not RBAC-specific): ClusterTrustBundle, ReplicaSet, EndpointSlice, StatefulSet, PVC protection, HPA.
+Recovery: AbleToScale transitioned back to True (ReadyForNewScale) at 2026-12-29T15:07:34Z. No RBAC weakened.
+
+=== SERVER-SIDE DRY-RUN (8/8 ACTIVE MANIFESTS) ===
+namespace/faralpha unchanged (server dry run)
+configmap/mongo-init-script unchanged (server dry run)
+service/mongo-headless unchanged (server dry run)
+service/mongo unchanged (server dry run)
+statefulset.apps/mongo configured (server dry run)
+deployment.apps/flask-app unchanged (server dry run)
+service/flask-service unchanged (server dry run)
+horizontalpodautoscaler.autoscaling/flask-hpa unchanged (server dry run)
+
+=== SECURITY SCAN (EXCL. .git, venv, .venv, __pycache__, .vscode, secret.yaml) ===
+Only placeholder/template/mock strings matched (README.md, k8s/secret.example.yaml, scripts/create-mongo-secrets.ps1, tests/test_api.py). Zero real credentials found.
+
+=== CSV EVIDENCE AUDIT (screenshots/phase8-scaling-metrics.csv) ===
+Total CSV rows: 39 | Missing metrics: 0 | Duplicate timestamps: 0 | Out-of-order timestamps: 0
+minReplicas=2 | maxReplicas=5 | maxCPU%=192 | Max consecutive identical CPU readings: 11 (expected during idle cooldown)
+
+=== POST-HARDENING AUTH, API & TESTS (http://127.0.0.1:55152) ===
+POST_HARDEN_APP_AUTH=1
+GET / -> 200 Welcome to the Flask app! The current time is: 2026-12-29 15:16:04 UTC
+GET /health -> 200 {"status":"ok"}
+GET /ready -> 200 {"database":"connected","status":"ready"}
+POST /data (valid) -> 201 {"status":"Data inserted"}
+POST /data ({bad-json) -> 400 {"error":"Invalid JSON payload. Expected a JSON object."}
+POST /data (["array"]) -> 400 {"error":"Invalid JSON payload. Expected a JSON object."}
+POST /data ("string") -> 400 {"error":"Invalid JSON payload. Expected a JSON object."}
+POST /data (12345) -> 400 {"error":"Invalid JSON payload. Expected a JSON object."}
+GET /data -> HTTP 200 | total_docs=12 | markers=['cross-replica-phase7-001', 'phase6-persist-marker-001', 'phase7-k8s-001', 'phase8-scale-001', 'phase9-final-001'] | no_ids=True
+Unit tests (tests/test_api.py): Ran 11 tests in 0.071s - OK
+Integration tests (RUN_INTEGRATION_TESTS=1, APP_BASE_URL=http://127.0.0.1:55152): Ran 6 tests in 1.127s - OK
+
+=== FINAL CLUSTER STATUS ===
+horizontalpodautoscaler.autoscaling/flask-hpa   Deployment/flask-app   cpu: 2%/70%   2   5   2
+deployment.apps/flask-app                       2/2   2   2   flask-mongodb-app:v1.0.0
+statefulset.apps/mongo                          1/1   mongo:7.0
+pod/flask-app-59657bf7b-cxtrl   1/1   Running   0   10.244.0.12   (4m / 69Mi)
+pod/flask-app-59657bf7b-wg9h7   1/1   Running   0   10.244.0.10   (4m / 69Mi)
+pod/mongo-0                     1/1   Running   0   10.244.0.18   (255m / 173Mi)
+pvc/mongo-data-mongo-0          Bound   pvc-5c91a02d-0900-4239-857b-ee2b0ec235f9   1Gi   RWO   standard
