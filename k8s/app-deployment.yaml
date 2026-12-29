@@ -2,8 +2,18 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: flask-app
+  namespace: faralpha
+  labels:
+    app: flask-app
+    component: api
 spec:
   replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app: flask-app
@@ -11,35 +21,63 @@ spec:
     metadata:
       labels:
         app: flask-app
+        component: api
     spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 40
       containers:
         - name: flask-app
-          image: flask-mongodb-app:latest
+          image: flask-mongodb-app:v1.0.0
           imagePullPolicy: IfNotPresent
           ports:
-            - containerPort: 5000
+            - name: http
+              containerPort: 5000
+              protocol: TCP
           env:
-            - name: MONGO_URI
+            - name: MONGODB_URI
               valueFrom:
                 secretKeyRef:
-                  name: mongo-secret
+                  name: mongo-app-secret
                   key: uri
-          readinessProbe:
+            - name: DB_NAME
+              value: flask_db
+            - name: COLLECTION_NAME
+              value: data
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          startupProbe:
             httpGet:
               path: /health
               port: 5000
-            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 12
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 5000
             periodSeconds: 10
+            timeoutSeconds: 8
+            failureThreshold: 2
           livenessProbe:
             httpGet:
               path: /health
               port: 5000
-            initialDelaySeconds: 15
             periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
           resources:
             requests:
-              cpu: 100m
-              memory: 128Mi
+              cpu: "200m"
+              memory: "250M"
             limits:
-              cpu: 500m
-              memory: 256Mi
+              cpu: "500m"
+              memory: "500M"
