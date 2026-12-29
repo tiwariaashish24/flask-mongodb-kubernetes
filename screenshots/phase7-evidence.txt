@@ -1,0 +1,79 @@
+Phase 7 — Flask Kubernetes Deployment, NodePort Service and End-to-End Verification Evidence
+Captured: 2026-12-29 (plain-text command output; NO Secret values or URIs included)
+
+=== DEPLOYMENT, REPLICASET, STATEFULSET, PODS, SERVICES, ENDPOINTSLICES ===
+deployment.apps/flask-app   2/2   2   2   flask-mongodb-app:v1.0.0   app=flask-app
+replicaset.apps/flask-app-59657bf7b   2   2   2   flask-mongodb-app:v1.0.0
+statefulset.apps/mongo      1/1   mongo:7.0
+
+pod/flask-app-59657bf7b-k8j2f   1/1   Running   0   10.244.0.11   faralpha  (replaced by cxtrl during self-heal test)
+pod/flask-app-59657bf7b-wg9h7   1/1   Running   0   10.244.0.10   faralpha
+pod/mongo-0                     1/1   Running   0   10.244.0.9    faralpha
+
+service/flask-service    NodePort    10.111.196.194   <none>   5000:30080/TCP   app=flask-app
+service/mongo            ClusterIP   10.100.74.165    <none>   27017/TCP        app=mongo
+service/mongo-headless   ClusterIP   None             <none>   27017/TCP        app=mongo
+
+endpointslice/flask-service-j8vfg   IPv4   5000   10.244.0.11,10.244.0.10 (updated to 10.244.0.10,10.244.0.12 after self-heal)
+
+=== WINDOWS ACCESS URL ===
+minikube -p faralpha service flask-service -n faralpha --url -> http://127.0.0.1:55152
+
+=== LIVE API RESPONSES (http://127.0.0.1:55152) ===
+GET / -> 200 Welcome to the Flask app! The current time is: 2026-12-29 12:27:47 UTC
+GET /health -> 200 {"status":"ok"}
+GET /ready -> 200 {"database":"connected","status":"ready"}
+POST /data (phase7 marker) -> 201 {"status":"Data inserted"}
+POST /data (empty {}) -> 201 {"status":"Data inserted"}
+POST /data (invalid) -> 400 {"error":"Invalid JSON payload. Expected a JSON object."}
+GET /data -> HTTP 200 | total_docs=3 | has_phase6_marker=True | has_phase7_marker=True | no_ids=True
+
+=== UNIT & INTEGRATION TESTS ===
+Unit tests (tests/test_api.py): Ran 11 tests in 0.159s - OK
+Integration tests (RUN_INTEGRATION_TESTS=1, APP_BASE_URL=http://127.0.0.1:55152): Ran 6 tests in 0.986s - OK
+
+=== REPLICA TRAFFIC & SHARED DATABASE VERIFICATION ===
+POD flask-app-59657bf7b-k8j2f request_log_lines=30
+POD flask-app-59657bf7b-wg9h7 request_log_lines=24
+WRITE via flask-app-59657bf7b-k8j2f (15001): HTTP 201 | {"status":"Data inserted"}
+READ  via flask-app-59657bf7b-wg9h7 (15002): HTTP 200 | found=[{'marker': 'cross-replica-phase7-001', 'written_via': 'flask-app-59657bf7b-k8j2f'}] | no_ids=True
+
+=== SELF-HEALING VERIFICATION ===
+BEFORE:
+flask-app-59657bf7b-k8j2f   ff7d2a3e-8a25-4e0a-b844-55d56efa63b0   10.244.0.11
+flask-app-59657bf7b-wg9h7   1e8c0b98-02f3-458d-9eb5-aeb74d55f3dc   10.244.0.10
+SELF_HEAL_PROBES: ok=57 fail=0 sample_errors=[]
+AFTER:
+flask-app-59657bf7b-cxtrl   f8566526-8a28-40dc-a848-c78c632ed32c   10.244.0.12   Running
+flask-app-59657bf7b-wg9h7   1e8c0b98-02f3-458d-9eb5-aeb74d55f3dc   10.244.0.10   Running
+endpointslice/flask-service-j8vfg   IPv4   5000   10.244.0.10,10.244.0.12
+
+=== SECURITY, RESOURCES & METRICS ===
+Both pods: uid=10001(appuser) gid=10001(appgroup) groups=10001(appgroup)
+automountSAToken=false
+requests={"cpu":"200m","memory":"250M"} limits={"cpu":"500m","memory":"500M"} restarts=0
+secCtx={"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsGroup":10001,"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":{"type":"RuntimeDefault"}}
+
+NAME                        CPU(cores)   MEMORY(bytes)
+flask-app-59657bf7b-k8j2f   98m          68Mi
+flask-app-59657bf7b-wg9h7   58m          68Mi
+mongo-0                     136m         328Mi
+
+=== CONTROLLED MONGODB OUTAGE & AUTO-RECOVERY ===
+retention={"whenDeleted":"Retain","whenScaled":"Retain"} pvc=mongo-data
+During outage (statefulset/mongo replicas=0):
+  flask-app-59657bf7b-cxtrl   0/1   Running   0
+  flask-app-59657bf7b-wg9h7   0/1   Running   0
+  EndpointSlice: both addresses marked ready: false, serving: false
+  DIRECT /health -> HTTP 200 | {"status":"ok"}
+  DIRECT /ready -> HTTP 503 | {"database":"unavailable","status":"not ready"}
+  DIRECT /data -> HTTP 503 | {"error":"Database unavailable. Please try again later."}
+After restore (statefulset/mongo replicas=1):
+  deployment.apps/flask-app   2/2   2   2
+  statefulset.apps/mongo      1/1
+  pod/flask-app-59657bf7b-cxtrl   1/1   Running   0
+  pod/flask-app-59657bf7b-wg9h7   1/1   Running   0
+  pod/mongo-0                     1/1   Running   0
+  RECOVERY /ready -> HTTP 200 | {"database":"connected","status":"ready"}
+  RECOVERY /data -> HTTP 200 | total_docs=7 | markers=['cross-replica-phase7-001', 'phase6-persist-marker-001', 'phase7-k8s-001'] | no_ids=True
+  Logs contained only sanitized ServerSelectionTimeoutError (zero credential leaks).

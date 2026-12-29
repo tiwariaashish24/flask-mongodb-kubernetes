@@ -1,0 +1,71 @@
+Phase 5 — Kubernetes Environment Setup and Verification Evidence
+Captured: 2026-12-29 (plain-text command output; GUI screenshots unavailable in headless shell)
+
+=== TOOL VERSIONS ===
+minikube version: v1.39.0 (commit: 7a9f6a841470a207de8cf4bafcccee0969d8ba10)
+kubectl Client Version: v1.34.1 (Kustomize Version: v5.7.1)
+
+=== MINIKUBE STATUS ===
+faralpha
+type: Control Plane
+host: Running
+kubelet: Running
+apiserver: Running
+kubeconfig: Configured
+
+=== NODE STATUS ===
+NAME       STATUS   ROLES           AGE    VERSION   INTERNAL-IP    EXTERNAL-IP   OS-IMAGE                         KERNEL-VERSION                             CONTAINER-RUNTIME
+faralpha   Ready    control-plane   113s   v1.37.0   192.168.49.2   <none>        Debian GNU/Linux 12 (bookworm)   6.6.87.2-microsoft-standard-WSL2 (amd64)   containerd://2.3.4
+
+=== SYSTEM PODS ===
+NAMESPACE     NAME                               READY   STATUS    RESTARTS   AGE
+kube-system   coredns-559f6c778d-9q52s           1/1     Running   0          103s
+kube-system   etcd-faralpha                      1/1     Running   0          110s
+kube-system   kindnet-7djnx                      1/1     Running   0          104s
+kube-system   kube-apiserver-faralpha            1/1     Running   0          110s
+kube-system   kube-controller-manager-faralpha   1/1     Running   0          110s
+kube-system   kube-proxy-fx4gb                   1/1     Running   0          104s
+kube-system   kube-scheduler-faralpha            1/1     Running   0          110s
+kube-system   metrics-server-768f9f6999-gg7b2    1/1     Running   0          96s
+kube-system   storage-provisioner                1/1     Running   0          108s
+
+=== METRICS SERVER ===
+deployment/metrics-server: 1/1 READY, 1 UP-TO-DATE, 1 AVAILABLE
+apiservice/v1beta1.metrics.k8s.io: kube-system/metrics-server | AVAILABLE: True
+
+NAME       CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)
+faralpha   361m         3%       603Mi           7%
+
+NAMESPACE     NAME                               CPU(cores)   MEMORY(bytes)
+kube-system   coredns-559f6c778d-9q52s           3m           11Mi
+kube-system   etcd-faralpha                      35m          33Mi
+kube-system   kindnet-7djnx                      1m           7Mi
+kube-system   kube-apiserver-faralpha            67m          232Mi
+kube-system   kube-controller-manager-faralpha   26m          52Mi
+kube-system   kube-proxy-fx4gb                   2m           14Mi
+kube-system   kube-scheduler-faralpha            8m           20Mi
+kube-system   metrics-server-768f9f6999-gg7b2    11m          15Mi
+kube-system   storage-provisioner                3m           7Mi
+
+=== COREDNS DIAGNOSTIC (nslookup) ===
+Server:		10.96.0.10
+Address:	10.96.0.10:53
+
+Name:	kubernetes.default.svc.cluster.local
+Address: 10.96.0.1
+
+=== STORAGE INFRASTRUCTURE ===
+NAME                 PROVISIONER                RECLAIMPOLICY   VOLUMEBINDINGMODE   ALLOWVOLUMEEXPANSION   AGE
+standard (default)   k8s.io/minikube-hostpath   Delete          Immediate           false                  2m5s
+
+Temp PVC test:
+phase5-tmp-pvc   Bound    pvc-906b675b-5b18-4efd-a231-20fe0d60f9a6   100Mi   RWO   standard
+Pod output: phase5-storage-ok
+Cleanup: pod and PVC deleted; no resources left in default namespace.
+
+=== NAMESPACE ===
+NAME       STATUS   AGE
+faralpha   Active   0s
+
+=== LOADED IMAGE ===
+docker.io/library/flask-mongodb-app:v1.0.0

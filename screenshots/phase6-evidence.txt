@@ -1,0 +1,49 @@
+Phase 6 — Kubernetes MongoDB StatefulSet, Authentication and Persistent Storage Evidence
+Captured: 2026-12-29 (plain-text command output; NO Secret values or URIs included)
+
+=== STATEFULSET, POD, SERVICES, ENDPOINTSLICES, PVC, SECRETS ===
+statefulset.apps/mongo   1/1     mongo:7.0
+pod/mongo-0              1/1     Running   RESTARTS=0   IP=10.244.0.7   NODE=faralpha
+
+service/mongo            ClusterIP   10.100.74.165   <none>   27017/TCP   app=mongo
+service/mongo-headless   ClusterIP   None            <none>   27017/TCP   app=mongo
+
+endpointslice/mongo-22789            IPv4   27017   10.244.0.7
+endpointslice/mongo-headless-t767q   IPv4   27017   10.244.0.7
+
+persistentvolumeclaim/mongo-data-mongo-0   Bound   pvc-5c91a02d-0900-4239-857b-ee2b0ec235f9   1Gi   RWO   standard
+pv/pvc-5c91a02d-0900-4239-857b-ee2b0ec235f9   1Gi   RWO   Delete   Bound   faralpha/mongo-data-mongo-0   standard
+
+secret/mongo-admin-secret   Opaque   DATA=2
+secret/mongo-app-secret     Opaque   DATA=3
+
+=== AUTHENTICATION & LEAST-PRIVILEGE TESTS (CREDENTIALS NEVER PRINTED) ===
+UNAUTH_FIND: REJECTED (code=13, codeName=Unauthorized)
+UNAUTH_LISTDBS: REJECTED (code=13, codeName=Unauthorized)
+ADMIN_AUTH: OK | listDatabases.ok=1
+WRONG_CREDS: REJECTED (code=18, codeName=AuthenticationFailed)
+APP_AUTH: OK | INSERT_ACK=true | FOUND_MARKER=phase6-persist-marker-001
+APP_ROLES: [{"role":"readWrite","db":"flask_db"}]
+APP_LISTDBS_DEFAULT: ["flask_db"]
+APP_LISTDBS_ALL: REJECTED (code=13, codeName=Unauthorized)
+APP_SERVER_STATUS: REJECTED (code=13, codeName=Unauthorized)
+APP_READ_ADMIN_USERS: REJECTED (code=13, codeName=Unauthorized)
+APP_HOST_INFO: REJECTED (code=13, codeName=Unauthorized)
+
+=== KUBERNETES DNS & PYMONGO CONNECTIVITY (TEMP POD phase6-diag, DELETED) ===
+DNS mongo -> 10.100.74.165
+DNS mongo.faralpha.svc.cluster.local -> 10.100.74.165
+DNS mongo-0.mongo-headless.faralpha.svc.cluster.local -> 10.244.0.7
+PYMONGO_PING: {'ok': 1.0}
+PYMONGO_READ_MARKER: {'marker': 'phase6-persist-marker-001', 'phase': 6, 'source': 'k8s-app-user'}
+
+=== POD RECREATION & PERSISTENCE ===
+BEFORE: pod=mongo-0 podUID=51fe7771-3977-469a-9652-df46ee4199bd pvc=mongo-data-mongo-0 pvcUID=5c91a02d-0900-4239-857b-ee2b0ec235f9 pv=pvc-5c91a02d-0900-4239-857b-ee2b0ec235f9
+AFTER:  pod=mongo-0 podUID=90284c98-324e-4069-966e-1e0443f77380 pvc=mongo-data-mongo-0 pvcUID=5c91a02d-0900-4239-857b-ee2b0ec235f9 pv=pvc-5c91a02d-0900-4239-857b-ee2b0ec235f9
+CHECK: podUID_changed=True pvcUID_same=True pvName_same=True
+AFTER_APP_AUTH: OK | PERSISTED_DOC={"marker":"phase6-persist-marker-001","phase":6,"source":"k8s-app-user"}
+
+=== RESOURCES & METRICS ===
+requests={"cpu":"200m","memory":"250M"} limits={"cpu":"500m","memory":"500M"} restarts=0 lastState={}
+NAME      CPU(cores)   MEMORY(bytes)
+mongo-0   319m         112Mi

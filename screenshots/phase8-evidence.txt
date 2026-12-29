@@ -1,0 +1,72 @@
+Phase 8 — Horizontal Pod Autoscaler and Live Autoscaling Verification Evidence
+Captured: 2026-12-29 (plain-text command output; CSV timeline in screenshots/phase8-scaling-metrics.csv)
+
+=== METRICS SERVER & CLUSTER CAPACITY ===
+apiservice/v1beta1.metrics.k8s.io: kube-system/metrics-server | AVAILABLE=True
+Node faralpha: Ready | allocatable cpu=12, memory=7998672Ki (~7.63 GiB), pods=110
+Idle node usage: 10m (0%) CPU, 1252Mi (16%) RAM
+
+=== BASELINE (2026-12-29T13:53:30Z) ===
+flask-hpa   Deployment/flask-app   cpu: 1%/70%   MINPODS=2   MAXPODS=5   REPLICAS=2
+flask-app-59657bf7b-cxtrl   3m   69Mi
+flask-app-59657bf7b-wg9h7   3m   69Mi
+mongo-0                     156m 180Mi
+Conditions: AbleToScale=True, ScalingActive=True (ValidMetricFound), ScalingLimited=False
+
+=== LOAD GENERATOR RESULTS (in-cluster flask-loadgen -> http://flask-service.faralpha.svc.cluster.local:5000/) ===
+{
+  "url": "http://flask-service.faralpha.svc.cluster.local:5000/",
+  "concurrency": 24,
+  "duration_s": 180.09,
+  "start_utc": "2026-12-29T13:53:45Z",
+  "end_utc": "2026-12-29T13:56:46Z",
+  "total_requests": 79663,
+  "successful_requests": 79663,
+  "failed_requests": 0,
+  "rps": 442.36,
+  "avg_latency_ms": 54.24,
+  "p95_latency_ms": 95.5,
+  "status_distribution": {
+    "200": 79663
+  }
+}
+
+=== PEAK SCALE-UP STATE (2026-12-29T13:55:47Z - 13:57:05Z) ===
+HPA: cpu: 192% (384m) / 70% peak -> 122% (245m) / 70% stabilized across 5 replicas
+ScalingLimited=True (TooManyReplicas) — capped at maxReplicas=5
+Peak total Flask CPU: 1174m | Peak total Flask RAM: 343Mi
+Pods at peak (all 1/1 Running, 0 restarts):
+  flask-app-59657bf7b-cgbpf   220m   68Mi   10.244.0.16
+  flask-app-59657bf7b-cxtrl   248m   69Mi   10.244.0.12
+  flask-app-59657bf7b-ggzjw   244m   70Mi   10.244.0.17
+  flask-app-59657bf7b-w659w   219m   67Mi   10.244.0.15
+  flask-app-59657bf7b-wg9h7   243m   69Mi   10.244.0.10
+mongo-0 at peak: 221m CPU / 288Mi RAM (0 restarts; two transient 5s mongosh probe timeouts)
+
+=== API CHECK AT 5 REPLICAS ===
+GET / -> HTTP 200 | Welcome to the Flask app! The current time is: 2026-12-29 13:57:09 UTC
+GET /health -> HTTP 200 | {"status":"ok"}
+GET /ready -> HTTP 200 | {"database":"connected","status":"ready"}
+POST /data -> HTTP 201 | {"status":"Data inserted"} (marker: phase8-scale-001)
+GET /data -> HTTP 200 | total_docs=8 | markers=['cross-replica-phase7-001', 'phase6-persist-marker-001', 'phase7-k8s-001', 'phase8-scale-001'] | no_ids=True
+
+=== HPA CONTROLLER EVENTS ===
+Normal  SuccessfulRescale  8m19s  horizontal-pod-autoscaler  New size: 4; reason: cpu resource utilization (percentage of request) above target
+Normal  SuccessfulRescale  8m4s   horizontal-pod-autoscaler  New size: 5; reason: cpu resource utilization (percentage of request) above target
+Normal  SuccessfulRescale  33s    horizontal-pod-autoscaler  New size: 2; reason: All metrics below target
+
+=== SCALE-DOWN COMPLETION (2026-12-29T14:03:24Z, ~398s after load stop) ===
+flask-hpa   Deployment/flask-app   cpu: 1%/70%   MINPODS=2   MAXPODS=5   REPLICAS=2
+Conditions: AbleToScale=True (ReadyForNewScale), ScalingActive=True (ValidMetricFound), ScalingLimited=True (TooFewReplicas), ScaledToZero=False
+deployment.apps/flask-app   2/2   2   2
+statefulset.apps/mongo      1/1
+pvc/mongo-data-mongo-0      Bound   pvc-5c91a02d-0900-4239-857b-ee2b0ec235f9   1Gi   RWO   standard
+Temp loadgen pod & ConfigMap: removed.
+
+=== POST-SCALING TESTS & MARKERS ===
+GET / -> HTTP 200 | Welcome to the Flask app! The current time is: 2026-12-29 14:03:35 UTC
+GET /health -> HTTP 200 | {"status":"ok"}
+GET /ready -> HTTP 200 | {"database":"connected","status":"ready"}
+GET /data -> HTTP 200 | total_docs=8 | markers=['cross-replica-phase7-001', 'phase6-persist-marker-001', 'phase7-k8s-001', 'phase8-scale-001'] | no_ids=True
+Unit tests (tests/test_api.py): Ran 11 tests in 0.088s - OK
+Integration tests (RUN_INTEGRATION_TESTS=1, APP_BASE_URL=http://127.0.0.1:55152): Ran 6 tests in 0.982s - OK
