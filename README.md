@@ -52,8 +52,7 @@ Copy-Item .env.example .env
 ```
 
 > **Note on deferred infrastructure updates:**
-> - `k8s/app-deployment.yaml` currently passes `MONGO_URI` instead of `MONGODB_URI`; this is recorded for correction during the Kubernetes deployment phase.
-> - `Dockerfile` currently uses `FROM python:3.13-slim`; updating it to `python:3.10-slim` is deferred to Phase 4.
+> - `k8s/app-deployment.yaml` currently passes `MONGO_URI` instead of `MONGODB_URI` and points its readiness probe at `/health` instead of `/ready`; this is recorded for correction during Phase 5 (Kubernetes deployment).
 
 ## API Endpoints
 
@@ -238,16 +237,98 @@ $env:COLLECTION_NAME = "data"
 ### Container Management & Cleanup
 
 ```powershell
-# Stop / start the local MongoDB container
-docker stop flask-mongodb-local
-docker start flask-mongodb-local
+# Stop / start containers
+docker stop flask-app-local flask-mongodb-local
+docker start flask-mongodb-local flask-app-local
 
-# Remove only the container (keeps persistent volume intact)
-docker rm -f flask-mongodb-local
+# Remove only containers (keeps persistent volume intact)
+docker rm -f flask-app-local flask-mongodb-local
+
+# Remove the bridge network (after removing/disconnecting containers)
+docker network rm flask-mongodb-network
 
 # Inspect or remove the persistent volume (DESTRUCTIVE: deletes local dev data)
 docker volume inspect flask-mongodb-local-data
 # docker volume rm flask-mongodb-local-data
+```
+
+## Docker Containerization (Phase 4)
+
+### Dockerfile Design Choices
+
+- **Base image (`python:3.10-slim`):** Matches the local Python 3.10 development environment while keeping image size small (`204MB`).
+- **Layer caching:** Copies `requirements.txt` and installs dependencies (`pip install --no-cache-dir`) before copying `app.py`, so code changes reuse cached dependency layers.
+- **Minimal context:** `.dockerignore` excludes `.git`, `venv/`, `.venv/`, `__pycache__/`, `*.pyc`, `.env`, `.env.*`, `*.pem`, `*.key`, `.vscode/`, `k8s/`, and `screenshots/`. Only `requirements.txt` and `app.py` are copied into `/app`.
+- **Non-root execution (`appuser`, UID/GID `10001`):** Limits blast radius if the application process is compromised and aligns with Kubernetes `runAsNonRoot` security contexts.
+- **Gunicorn (2 workers, exec-form `CMD`):** Replaces Flask's single-threaded development server with a production WSGI server supporting concurrent requests. Exec-form `CMD` plus `STOPSIGNAL SIGTERM` ensures PID 1 receives shutdown signals directly for graceful worker termination (`--graceful-timeout 30`).
+- **Logging & runtime hygiene:** `PYTHONUNBUFFERED=1`, `PYTHONDONTWRITEBYTECODE=1`, and Gunicorn `--access-logfile - --error-logfile -` stream logs cleanly to stdout/stderr. Zero database credentials are baked into the image.
+- **Healthcheck:** Uses Python's standard-library `urllib` to probe `http://127.0.0.1:5000/health` without installing extra packages (`curl`).
+
+### Build, Network & Run Commands
+
+```powershell
+# 1. Build versioned image
+docker build -t flask-mongodb-app:v1.0.0 .
+
+# 2. Create user-defined bridge network and attach MongoDB
+docker network create flask-mongodb-network
+docker network connect flask-mongodb-network flask-mongodb-local
+
+# 3. Run containerized Flask app on host port 5001 (avoids native Flask on 5000)
+docker run -d --name flask-app-local `
+  --network flask-mongodb-network `
+  -p 127.0.0.1:5001:5000 `
+  -e MONGODB_URI=mongodb://flask-mongodb-local:27017/ `
+  -e DB_NAME=flask_db `
+  -e COLLECTION_NAME=data `
+  flask-mongodb-app:v1.0.0
+```
+
+### Networking & Port Mapping
+
+| Connection Path | Address | Purpose |
+| --- | --- | --- |
+| Host → Flask container | `http://127.0.0.1:5001` | Maps host loopback `5001` to container port `5000` (native Flask uses `5000`) |
+| Host → MongoDB container | `127.0.0.1:27018` | Maps host loopback `27018` to container port `27017` (host `mongod` uses `27017`) |
+| Flask container → MongoDB container | `mongodb://flask-mongodb-local:27017/` | Uses Docker bridge DNS on `flask-mongodb-network` and MongoDB's **internal** port `27017` (not `localhost` or `27018`) |
+
+### Container Testing Commands
+
+```powershell
+# Run integration tests against the containerized app
+$env:RUN_INTEGRATION_TESTS = "1"
+$env:APP_BASE_URL = "http://127.0.0.1:5001"
+.\venv\Scripts\python.exe -m unittest tests/test_integration.py -v
+
+# Inspect non-root user, health status, and Gunicorn logs
+docker exec flask-app-local id
+docker inspect flask-app-local --format 'Status={{.State.Status}} Health={{.State.Health.Status}} User={{.Config.User}}'
+docker logs --tail 25 flask-app-local
+```
+
+### Phase 4 Verification Results
+
+- **Image:** `flask-mongodb-app:v1.0.0` (`4c90ed4728c9`, `204MB`), Python `3.10.22`, `Flask 2.0.2`, `Werkzeug 2.0.3`, `pymongo 4.10.1`, `gunicorn 23.0.0`, `pip check` clean
+- **Build context:** `3.44kB`; `/app` contains only `app.py` and `requirements.txt`
+- **Non-root & health:** `uid=10001(appuser) gid=10001(appgroup)`, all Gunicorn master/worker processes run as UID `10001`, health status `healthy`
+- **Docker DNS:** `flask-mongodb-local` resolved to `172.25.0.2` (`flask-app-local` at `172.25.0.3`)
+- **Tests:** 11/11 unit tests passed (`0.129s`), 6/6 live integration tests passed against `http://127.0.0.1:5001` (`0.147s`), previous Phase 3 data (`persist-check-phase3`) and Phase 4 marker (`phase4-container-001`) returned without `_id` (`total_docs=11`)
+- **Reliability:** Clean `SIGTERM` shutdown and worker reboot on `docker restart flask-app-local`; outage returned `GET /health` `200`, `GET /ready` `503`, `GET /data` `503` without leaking credentials; auto-recovered to `200` on MongoDB restart without restarting Flask
+
+### Registry Preparation (Docker Hub & Minikube Alternative)
+
+To publish to Docker Hub (run manually once you have an account; do not commit credentials):
+
+```powershell
+docker login
+docker tag flask-mongodb-app:v1.0.0 YOUR_DOCKERHUB_USERNAME/flask-mongodb-app:v1.0.0
+docker push YOUR_DOCKERHUB_USERNAME/flask-mongodb-app:v1.0.0
+```
+
+Alternative for local Kubernetes with Minikube (no registry push required):
+
+```powershell
+minikube image load flask-mongodb-app:v1.0.0
 ```
 
 ## Benefits of Python Virtual Environments
@@ -282,5 +363,5 @@ flask-mongodb-kubernetes/
 - [x] **Phase 1 — Project Initialization & Environment Setup:** Verify tools, install Python 3.10.11, create `venv/`, initialize Git, configure `.gitignore` and `.env.example`.
 - [x] **Phase 2 — Flask REST API & Assignment Compliance:** Upgrade to `pymongo==4.10.1`, implement `/`, `POST /data`, `GET /data`, `/health`, and `/ready`, harden `.dockerignore`, add unit tests in `tests/test_api.py`, and update documentation.
 - [x] **Phase 3 — MongoDB Integration & Local End-to-End Testing:** Verified against real `mongo:7.0` (`7.0.50`) in Docker with `flask-mongodb-local-data`, added opt-in `tests/test_integration.py`, verified outage/recovery and persistence across container recreation.
-- [ ] **Phase 4 — Docker Containerization:** Update `Dockerfile` to `python:3.10-slim`, build and verify the Gunicorn container image.
+- [x] **Phase 4 — Docker Containerization:** Refactored `Dockerfile` (`python:3.10-slim`, non-root `appuser`, Gunicorn 2 workers, `SIGTERM` graceful shutdown, stdlib `HEALTHCHECK`), built `flask-mongodb-app:v1.0.0` (`204MB`), verified Docker DNS, API/unit/integration tests, restart, and outage recovery.
 - [ ] **Phase 5 — Kubernetes Deployment & Final Verification:** Update `k8s/app-deployment.yaml` to use `MONGODB_URI`, configure probes, apply manifests, and capture verification screenshots.
