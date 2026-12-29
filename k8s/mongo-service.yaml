@@ -2,9 +2,15 @@ apiVersion: v1
 kind: Service
 metadata:
   name: mongo
+  namespace: faralpha
+  labels:
+    app: mongo
+    component: database
 spec:
+  type: ClusterIP
   selector:
     app: mongo
   ports:
-    - port: 27017
+    - name: mongodb
+      port: 27017
       targetPort: 27017
