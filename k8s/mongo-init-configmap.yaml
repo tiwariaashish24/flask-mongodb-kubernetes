@@ -1,0 +1,28 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mongo-init-script
+  namespace: faralpha
+  labels:
+    app: mongo
+    component: database
+data:
+  init-app-user.js: |
+    // Executed automatically by mongo:7.0 ONLY on first startup with an empty /data/db.
+    // All credentials are read from environment variables injected via Kubernetes Secrets.
+    const appUser = process.env.MONGO_APP_USERNAME;
+    const appPassword = process.env.MONGO_APP_PASSWORD;
+    const appDbName = process.env.MONGO_APP_DB || "flask_db";
+
+    if (!appUser || !appPassword) {
+      throw new Error("MONGO_APP_USERNAME and MONGO_APP_PASSWORD must be set.");
+    }
+
+    const targetDb = db.getSiblingDB(appDbName);
+    targetDb.createUser({
+      user: appUser,
+      pwd: appPassword,
+      roles: [{ role: "readWrite", db: appDbName }],
+    });
+
+    print(`Initialized least-privilege readWrite user for database '${appDbName}'.`);
