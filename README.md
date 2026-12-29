@@ -2,12 +2,16 @@
 
 Containerized Flask REST API with authenticated MongoDB 7.0, Kubernetes persistent storage, health/readiness probes, Horizontal Pod Autoscaling (HPA), and verified load-testing results for the **FarAlpha Technologies DevOps Intern Assignment**.
 
-**Author:** Ashish Kumar Tiwari
+- **Author:** Ashish Kumar Tiwari
+- **GitHub Repository:** https://github.com/tiwariaashish24/flask-mongodb-kubernetes
+- **Docker Hub Repository:** https://hub.docker.com/r/tiwariiashish24/flask-mongodb-app
+- **Published Image:** `docker.io/tiwariiashish24/flask-mongodb-app:v1.0.0`
+- **Verified Digest:** `sha256:7ee0715e42cb008acef55f30daf59eda08f19da0a4371ec8e4f3e1df42761c1c`
 
 ## Project Overview & Objectives
 
 - **REST API:** Python Flask service with schema-free JSON persistence, sanitized error handling, and dedicated liveness (`/health`) and readiness (`/ready`) endpoints.
-- **Containerization:** Hardened `python:3.10-slim` Docker image running Gunicorn (2 sync workers) as non-root UID/GID `10001` with graceful `SIGTERM` shutdown.
+- **Containerization:** Hardened `python:3.10-slim` image running Gunicorn (2 sync workers) as non-root UID/GID `10001` with graceful `SIGTERM` shutdown, published on Docker Hub.
 - **Database:** Authenticated MongoDB 7.0 `StatefulSet` with a least-privilege `readWrite` app user, internal-only Services, and dynamically provisioned `1Gi` persistent storage.
 - **Orchestration & Autoscaling:** 2-replica `Deployment`, `NodePort` Service (`30080`), exact `200m/250M` requests and `500m/500M` limits, and `autoscaling/v2` HPA scaling automatically between **2 and 5 replicas** at 70% CPU utilization.
 
@@ -38,11 +42,11 @@ flowchart LR
 | PyMongo | `4.10.1` | Intentional upgrade for MongoDB 7.0 (see below) |
 | Gunicorn | `23.0.0` | Linux container WSGI server (2 workers) |
 | MongoDB | `7.0` (`7.0.50`) | `--auth`, `--wiredTigerCacheSizeGB=0.25` |
-| Docker | `29.2.1` | Image `flask-mongodb-app:v1.0.0` (`204MB`) |
+| Docker | `29.2.1` | `docker.io/tiwariiashish24/flask-mongodb-app:v1.0.0` (`204MB`) |
 | Kubernetes | Minikube `v1.39.0` (K8s `v1.37.0`) | Profile `faralpha`, `containerd 2.3.4` |
 | `kubectl` | `v1.34.1` (host) / `v1.37.0` (Minikube) | Prefer `minikube -p faralpha kubectl --` |
 
-> **Why PyMongo `4.10.1` instead of `3.12.0`?** The original assignment listed `pymongo==3.12.0`, which officially supports only up to **MongoDB 5.0**. Because this deployment runs **MongoDB 7.0**, `pymongo==4.10.1` is required for official wire-protocol, authentication, and security compatibility. `Flask==2.0.2` and `Werkzeug==2.0.3` remain pinned to the exact assignment versions.
+> **Why PyMongo `4.10.1` instead of `3.12.0`?** The original assignment referenced `pymongo==3.12.0`, which officially supports only up to **MongoDB 5.0**. Because this deployment runs **MongoDB 7.0**, `pymongo==4.10.1` is required for official wire-protocol, authentication, and security compatibility. `Flask==2.0.2` and `Werkzeug==2.0.3` remain pinned to the exact assignment versions.
 
 ## Project Directory Structure
 
@@ -56,14 +60,15 @@ flask-mongodb-kubernetes/
 ├── .env.example                                     # Local env template (no real credentials)
 ├── README.md
 ├── docs/
-│   └── assignment-compliance.md                     # Requirement-by-requirement PASS/FAIL matrix
+│   ├── FINAL-AUDIT.md                               # Final Phase 10 audit & readiness report
+│   └── assignment-compliance.md                     # Requirement-by-requirement PASS matrix
 ├── k8s/
 │   ├── namespace.yaml                               # Namespace: faralpha
 │   ├── mongo-init-configmap.yaml                    # Env-driven readWrite user init script
 │   ├── mongo-headless-service.yaml                  # Headless Service: mongo-headless
 │   ├── mongo-service.yaml                           # ClusterIP Service: mongo
 │   ├── mongo-statefulset.yaml                       # MongoDB 7.0 StatefulSet + 1Gi template
-│   ├── app-deployment.yaml                          # Flask Deployment (2 replicas, non-root)
+│   ├── app-deployment.yaml                          # Flask Deployment (2 replicas, Docker Hub image)
 │   ├── app-service.yaml                             # NodePort Service: flask-service (30080)
 │   ├── app-hpa.yaml                                 # HPA (min 2, max 5, 70% CPU of 200m)
 │   └── secret.example.yaml                          # Placeholder Secret template only
@@ -102,39 +107,45 @@ flask-mongodb-kubernetes/
 - Git
 - Minikube (`winget install -e --id Kubernetes.minikube`) and `kubectl` (bundled with Docker Desktop)
 
-> **Windows PATH note:** If `minikube` is not recognized in a new PowerShell window, call `"C:\Program Files\Kubernetes\Minikube\minikube.exe"` directly or refresh `PATH`:
+> **Windows PATH note:** If `minikube` is not recognized in a new PowerShell session, call `"C:\Program Files\Kubernetes\Minikube\minikube.exe"` directly or refresh `PATH`:
 > ```powershell
 > $env:Path += ";C:\Program Files\Kubernetes\Minikube"
 > ```
 
-## Python Virtual Environment Setup & Benefits
+## Local Development & Virtual Environment
 
 ```powershell
 py -3.10 -m venv venv
 .\venv\Scripts\Activate.ps1
 .\venv\Scripts\python.exe -m pip install Flask==2.0.2 Werkzeug==2.0.3 pymongo==4.10.1
 .\venv\Scripts\python.exe -m pip check
-```
 
-*(Note: `gunicorn==23.0.0` is listed in `requirements.txt` for Linux containers only and is not installed on native Windows.)*
-
-**Why use a virtual environment?**
-- Isolates project dependencies from global Python installations.
-- Guarantees reproducible versions (`Flask==2.0.2`, `Werkzeug==2.0.3`, `pymongo==4.10.1`).
-- Prevents version conflicts across projects and integrates cleanly with VS Code (`venv\Scripts\python.exe`).
-
-## Local Flask & MongoDB Setup
-
-```powershell
 # Start isolated loopback-only MongoDB 7.0 (use host port 27018 if 27017 is occupied)
 docker volume create flask-mongodb-local-data
 docker run -d --name flask-mongodb-local -p 127.0.0.1:27018:27017 -v flask-mongodb-local-data:/data/db mongo:7.0
 
-# Run Flask locally (debug mode disabled by default)
+# Run Flask locally (debug mode disabled by default; Gunicorn is Linux-only)
 $env:MONGODB_URI = "mongodb://localhost:27018/"
 $env:DB_NAME = "flask_db"
 $env:COLLECTION_NAME = "data"
 .\venv\Scripts\python.exe app.py
+```
+
+**Why use a virtual environment?** Isolates project dependencies from global Python, guarantees reproducible pinned versions, avoids cross-project conflicts, and pairs cleanly with VS Code (`venv\Scripts\python.exe`).
+
+## Docker Build, Tag, Push & Pull
+
+The production image is already published on [Docker Hub](https://hub.docker.com/r/tiwariiashish24/flask-mongodb-app).
+
+```powershell
+# Pull the published image directly (recommended for evaluators)
+docker pull docker.io/tiwariiashish24/flask-mongodb-app:v1.0.0
+
+# Build, tag, and push from source (maintainers)
+docker build -t flask-mongodb-app:v1.0.0 .
+docker login
+docker tag flask-mongodb-app:v1.0.0 docker.io/tiwariiashish24/flask-mongodb-app:v1.0.0
+docker push docker.io/tiwariiashish24/flask-mongodb-app:v1.0.0
 ```
 
 ## REST API Endpoints
@@ -156,32 +167,20 @@ Invoke-RestMethod "$BASE/health"
 Invoke-RestMethod "$BASE/ready"
 ```
 
-## Docker Build & Docker Hub Instructions
-
-```powershell
-# Build versioned non-root image (python:3.10-slim, Gunicorn 2 workers, stdlib HEALTHCHECK)
-docker build -t flask-mongodb-app:v1.0.0 .
-
-# Optional: tag and push to Docker Hub (do NOT commit credentials)
-docker login
-docker tag flask-mongodb-app:v1.0.0 DOCKERHUB_USERNAME/flask-mongodb-app:v1.0.0
-docker push DOCKERHUB_USERNAME/flask-mongodb-app:v1.0.0
-```
-
-For local Minikube without pushing to Docker Hub, use `minikube -p faralpha image load flask-mongodb-app:v1.0.0`.
-
 ## Minikube Setup & Kubernetes Deployment (Execution Order)
 
-> **Reproducibility note:** The deployment order below was verified via documentation review and server-side dry-runs (`8/8` active manifests). It has **not** been tested by destroying and rebuilding a fresh cluster from a clean `git clone`.
+`k8s/app-deployment.yaml` pulls directly from `docker.io/tiwariiashish24/flask-mongodb-app:v1.0.0` (`imagePullPolicy: IfNotPresent`), so evaluators do not need access to a local build environment.
+
+> **Reproducibility note:** The sequence below was verified via documentation review, server-side dry-runs (`8/8` active manifests), and a live rolling update to the published Docker Hub image. It has **not** been tested by destroying and rebuilding a fresh cluster from a clean `git clone`.
 
 ```powershell
-# 1. Start dedicated Minikube cluster & enable Metrics Server
+# 1. Clone repository
+git clone https://github.com/tiwariaashish24/flask-mongodb-kubernetes.git
+cd flask-mongodb-kubernetes
+
+# 2. Start dedicated Minikube cluster & enable Metrics Server
 minikube start -p faralpha --driver=docker --cpus=4 --memory=4096
 minikube -p faralpha addons enable metrics-server
-
-# 2. Load container images into Minikube
-minikube -p faralpha image load flask-mongodb-app:v1.0.0
-minikube -p faralpha image load mongo:7.0
 
 # 3. Create namespace & generate MongoDB Secrets (CSPRNG via stdin; zero disk leak)
 minikube -p faralpha kubectl -- --context faralpha apply -f k8s/namespace.yaml
@@ -194,7 +193,7 @@ minikube -p faralpha kubectl -- --context faralpha apply -f k8s/mongo-service.ya
 minikube -p faralpha kubectl -- --context faralpha apply -f k8s/mongo-statefulset.yaml
 minikube -p faralpha kubectl -- --context faralpha -n faralpha rollout status statefulset/mongo --timeout=180s
 
-# 5. Deploy Flask Deployment and NodePort Service
+# 5. Deploy Flask Deployment (pulls from Docker Hub) and NodePort Service
 minikube -p faralpha kubectl -- --context faralpha apply -f k8s/app-deployment.yaml
 minikube -p faralpha kubectl -- --context faralpha apply -f k8s/app-service.yaml
 minikube -p faralpha kubectl -- --context faralpha -n faralpha rollout status deployment/flask-app --timeout=180s
@@ -202,34 +201,34 @@ minikube -p faralpha kubectl -- --context faralpha -n faralpha rollout status de
 # 6. Apply Horizontal Pod Autoscaler
 minikube -p faralpha kubectl -- --context faralpha apply -f k8s/app-hpa.yaml
 
-# 7. Expose Flask on Windows (keep terminal open for Docker driver tunnel)
+# 7. Access Flask on Windows (keep terminal open for Docker driver tunnel)
 minikube -p faralpha service flask-service -n faralpha --url
 # Alternative:
 # minikube -p faralpha kubectl -- --context faralpha -n faralpha port-forward service/flask-service 5002:5000
 ```
 
+*(Offline alternative: `minikube -p faralpha image load docker.io/tiwariiashish24/flask-mongodb-app:v1.0.0`.)*
+
 ## Architecture & Configuration Details
 
-- **Flask `Deployment` & `Service`:** 2 baseline replicas (`RollingUpdate`, `maxUnavailable: 0`, `maxSurge: 1`, `terminationGracePeriodSeconds: 40`), non-root `securityContext` (UID/GID `10001`, `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`, `RuntimeDefault` seccomp), `automountServiceAccountToken: false`. `startupProbe`/`livenessProbe` hit `/health`; `readinessProbe` hits `/ready` (`timeoutSeconds: 8`). Exposed via `flask-service` (`NodePort 5000:30080/TCP`).
-- **MongoDB `StatefulSet` & Authentication:** Runs `mongo:7.0` with `--auth --wiredTigerCacheSizeGB=0.25 --bind_ip_all`. Credentials are split across two Secrets generated by `scripts/create-mongo-secrets.ps1`:
-  - `mongo-admin-secret` (root account for init/admin only)
-  - `mongo-app-secret` (URL-encoded URI with least-privilege `readWrite` role on `flask_db` created by `k8s/mongo-init-configmap.yaml` on first empty-volume boot)
+- **Flask `Deployment` & `Service`:** 2 baseline replicas (`RollingUpdate`, `maxUnavailable: 0`, `maxSurge: 1`, `terminationGracePeriodSeconds: 40`), published image `docker.io/tiwariiashish24/flask-mongodb-app:v1.0.0`, non-root `securityContext` (UID/GID `10001`, `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`, `RuntimeDefault` seccomp), `automountServiceAccountToken: false`. `startupProbe`/`livenessProbe` hit `/health`; `readinessProbe` hits `/ready` (`timeoutSeconds: 8`). Exposed via `flask-service` (`NodePort 5000:30080/TCP`).
+- **MongoDB `StatefulSet` & Authentication:** Runs `mongo:7.0` with `--auth --wiredTigerCacheSizeGB=0.25 --bind_ip_all`. Credentials live in two Secrets created by `scripts/create-mongo-secrets.ps1`:
+  - `mongo-admin-secret`: root account for initialization/admin tasks only.
+  - `mongo-app-secret`: URL-encoded URI with least-privilege `readWrite` role on `flask_db` created by `k8s/mongo-init-configmap.yaml` on first empty-volume boot.
   - *Security note:* Kubernetes Secrets are base64-encoded by default and are not automatically encrypted at rest in every cluster.
 - **Persistent Storage (`PV` / `PVC`):** `volumeClaimTemplates` (`mongo-data`, `1Gi`, `ReadWriteOnce`, `storageClassName: standard`) dynamically provisions `pvc/mongo-data-mongo-0` and binds a PV mounted at `/data/db`. *Limitation:* `k8s.io/minikube-hostpath` is single-node local storage, not distributed production storage.
 - **Services & Internal DNS:**
-  - `ClusterIP` (`mongo`): Internal-only virtual IP routing Flask traffic via `mongo.faralpha.svc.cluster.local:27017` (never exposed externally).
-  - Headless Service (`mongo-headless`, `clusterIP: None`): Governing Service giving `mongo-0` stable DNS `mongo-0.mongo-headless.faralpha.svc.cluster.local`.
+  - `ClusterIP` (`mongo`): Internal-only Service routing Flask via `mongo.faralpha.svc.cluster.local:27017` (never exposed externally).
+  - Headless Service (`mongo-headless`, `clusterIP: None`): Gives `mongo-0` stable DNS `mongo-0.mongo-headless.faralpha.svc.cluster.local`.
   - `NodePort` (`flask-service`, `30080`): Exposes the Flask API outside the cluster.
-- **Resource Requests & Limits:** Both `flask-app` and `mongo` use exact assignment specifications:
+- **Resource Requests & Limits:** Both `flask-app` and `mongo` preserve exact assignment specs:
   - Requests: `cpu: "200m"`, `memory: "250M"`
   - Limits: `cpu: "500m"`, `memory: "500M"`
-- **Horizontal Pod Autoscaler (`k8s/app-hpa.yaml`):** `autoscaling/v2` targeting `Deployment/flask-app` (`minReplicas: 2`, `maxReplicas: 5`, `averageUtilization: 70`). Utilization is computed relative to the **`200m` CPU request** (`70%` = `140m` avg/pod):
+- **Horizontal Pod Autoscaler (`k8s/app-hpa.yaml`):** `autoscaling/v2` targeting `Deployment/flask-app` (`minReplicas: 2`, `maxReplicas: 5`, `averageUtilization: 70`). CPU % is computed against the **`200m` request** (not the `500m` limit), so `70%` = **`140m` avg/pod**:
   `desiredReplicas = ceil(currentReplicas * currentMetricValue / desiredMetricValue)`
   *(Caveat: re-applying `k8s/app-deployment.yaml` with `replicas: 2` while HPA is active can temporarily reset scaled replica counts.)*
 
 ## Testing and Verification
-
-### Running Automated & Load Tests
 
 ```powershell
 # Unit tests (11 mocked tests)
@@ -246,21 +245,16 @@ $env:APP_BASE_URL = "http://127.0.0.1:55152"  # replace with active tunnel URL
 
 ### Original Recorded Load Test Results (`phase8-evidence.txt` & CSV)
 
-> **Important:** The metrics below come exclusively from the **original Phase 8 load test** (`2026-12-29T13:53:45Z–13:56:46Z`, `GET /` only — **not** MongoDB write throughput). The screenshots below show a **separate later live verification run** demonstrating the `2 → 4 → 5 → 3 → 2` lifecycle. Measurements from the two runs are never combined.
+> **Run separation note:** Metrics below come exclusively from the **original Phase 8 load test** (`2026-12-29T13:53:45Z–13:56:46Z`, `GET /` only — **not** MongoDB write throughput). Screenshots `01`–`10` below capture a **separate later verification run** demonstrating **`2 → 4 → 5 → 3 → 2`**. Measurements from separate runs are never combined.
 
 | Metric | Recorded Result |
 | --- | --- |
-| Minimum Flask replicas | `2` |
-| Maximum Flask replicas | `5` |
+| Minimum / Maximum Flask replicas | `2` / `5` |
 | CPU utilization target | `70%` (of `200m` request) |
-| Concurrent load threads | `24` |
-| Test duration | `180.09s` (~180 seconds) |
-| Total HTTP requests | `79,663` |
-| Successful requests | `79,663` (`100%`) |
-| Failed requests | `0` |
+| Concurrent load threads / Duration | `24` / `180.09s` (~180s) |
+| Total / Successful / Failed requests | `79,663` / `79,663` / `0` (**`100%`**) |
 | Throughput | `442.36` requests/sec |
-| Average latency | `54.24 ms` |
-| P95 latency | `95.5 ms` |
+| Average / P95 latency | `54.24 ms` / `95.5 ms` |
 | Peak CPU utilization | `192%` (`384m` avg/pod) |
 | Original run lifecycle | `2 → 4 → 5 → 2` (`~398s` cooldown) |
 | Verification screenshot run lifecycle | `2 → 4 → 5 → 3 → 2` (peak `144%/70%` captured) |
@@ -268,7 +262,7 @@ $env:APP_BASE_URL = "http://127.0.0.1:55152"  # replace with active tunnel URL
 
 ### Autoscaling & Persistence Screenshots
 
-See [`screenshots/INDEX.md`](screenshots/INDEX.md) for full details on primary (`01`–`07`), supplementary (`08`–`10`), and plain-text/CSV evidence files.
+See [`screenshots/INDEX.md`](screenshots/INDEX.md) for the complete inventory (primary `01`–`07`, supplementary `08`–`10`, TXT/CSV logs).
 
 #### 1. Initial HPA Baseline (2 Replicas)
 ![Initial HPA baseline with 2 replicas at 1% CPU](screenshots/01-hpa-baseline.jpg)
@@ -288,31 +282,24 @@ See [`screenshots/INDEX.md`](screenshots/INDEX.md) for full details on primary (
 #### 6. HPA Rescaling Events (`2 → 4 → 5 → 3 → 2`)
 ![describe hpa flask-hpa showing SuccessfulRescale events and historical non-recurring Unauthorized warning](screenshots/06-hpa-rescale-events.png)
 
-*(Note: The `Warning FailedGetScale Unauthorized` shown in the screenshot was a historical, non-recurring transient ServiceAccount token-expiration event inside Minikube's `kube-controller-manager` — verified in `kube-apiserver` logs and `phase9-evidence.txt`; all subsequent rescales succeeded automatically.)*
+*(Note: `Warning FailedGetScale Unauthorized` in screenshot `06` was a historical, non-recurring transient ServiceAccount token-expiration event inside Minikube's `kube-controller-manager`; all later rescales succeeded automatically.)*
 
 #### 7. MongoDB PV/PVC Binding & Resource Utilization
 ![Bound PV, bound PVC mongo-data-mongo-0 (1Gi), and kubectl top pods](screenshots/07-persistent-storage-and-resource-metrics.jpg)
 
-*(Screenshot `07` shows bound storage; authenticated data persistence across `mongo-0` deletion/recreation and `replicas: 0 → 1` is documented in [`screenshots/phase6-evidence.txt`](screenshots/phase6-evidence.txt) and [`screenshots/phase7-evidence.txt`](screenshots/phase7-evidence.txt).)*
+*(Screenshot `07` shows bound storage; authenticated data persistence across `mongo-0` deletion/recreation and `replicas: 0 → 1` is recorded in [`screenshots/phase6-evidence.txt`](screenshots/phase6-evidence.txt) and [`screenshots/phase7-evidence.txt`](screenshots/phase7-evidence.txt).)*
 
-### Database Persistence, Auth & Self-Healing Summary
+### Final Verification Summary (Published Image Rollout)
 
-- **Auth & RBAC (`phase6-evidence.txt`):** Unauthenticated queries and wrong passwords rejected (`code=13` / `code=18`); app user restricted to `[{"role":"readWrite","db":"flask_db"}]`; admin operations rejected (`code=13`).
-- **Persistence:** Deleting `mongo-0` changed pod UID while keeping PVC UID and PV unchanged; all 5 phase markers (`total_docs=15`) survived MongoDB recreation, `replicas: 0 → 1`, and probe-timeout updates.
-- **Self-healing (`phase7-evidence.txt`):** Deleting 1 Flask pod during continuous probing yielded **`57/57` HTTP `200` responses (`0` failures)** while Kubernetes spawned its replacement.
-- **Automated tests (final Phase 10 check):** **`11/11` unit tests** (`0.099s`) and **`6/6` integration tests** (`1.228s`) passed.
+- **Running pods:** Both `flask-app` pods verified running `docker.io/tiwariiashish24/flask-mongodb-app@sha256:7ee0715e42cb008acef55f30daf59eda08f19da0a4371ec8e4f3e1df42761c1c`.
+- **Auth, DNS & persistence:** `mongo` / `mongo.faralpha.svc.cluster.local` → `10.100.74.165`, `mongo-0.mongo-headless.faralpha.svc.cluster.local` → `10.244.0.18`; `PYMONGO_PING: {'ok': 1.0}`; all 6 phase markers intact (`total_docs=22`, `no_ids=True`).
+- **Automated tests:** **`11/11` unit tests** (`0.067s`) and **`6/6` integration tests** (`0.955s`) passed.
 
-## Troubleshooting, Limitations & Security Decisions
+## Troubleshooting, Limitations & Design Decisions
 
-- **MongoDB probe timeouts (resolved):** Under peak load, `mongo-0` experienced two transient `5s` `mongosh` timeouts caused by CFS CPU throttling (`4259/12621` = `33.7%` periods throttled under the `500m` cap, `0` OOM events). `timeoutSeconds` was raised from **`5` to `10`** while preserving exact `200m/250M` requests and `500m/500M` limits.
-- **Historical `FailedGetScale: Unauthorized` warning:** `kube-apiserver` logs confirmed periodic `invalid bearer token, service account token has expired` errors across multiple internal `kube-controller-manager` controllers (`--use-service-account-credentials=true`). Not an RBAC defect; controllers self-recovered (~15s). No RBAC permissions were weakened.
-- **No `development-history` screenshots committed:** Two obsolete early-setup screenshots showing legacy `k8s/secret.yaml` example credentials were excluded from the public repository.
-- **Common commands:**
-  ```powershell
-  minikube -p faralpha kubectl -- --context faralpha get apiservice v1beta1.metrics.k8s.io
-  minikube -p faralpha kubectl -- --context faralpha -n faralpha describe hpa flask-hpa
-  minikube -p faralpha kubectl -- --context faralpha -n faralpha get events --sort-by='.lastTimestamp'
-  ```
+- **MongoDB probe timeouts:** Under `500m` CPU throttling (`33.7%` CFS periods throttled, `0` OOM events), Node.js-based `mongosh` probes occasionally timed out at `5s`. Raising `timeoutSeconds` to `10` reduced timeouts sharply, though one transient `10s` liveness timeout was still observed over a 63-minute window (`0` restarts). Production fix: raise CPU limits or replace `mongosh` exec probes with a lightweight TCP/driver check.
+- **Historical `FailedGetScale: Unauthorized` warning:** Traced via `kube-apiserver` logs to periodic `invalid bearer token, service account token has expired` errors across multiple internal `kube-controller-manager` controllers (`--use-service-account-credentials=true`). Self-recovers (~15s); no RBAC weakened; zero active `FailedGetScale` events remain in `faralpha`.
+- **Security & alternatives:** Non-root UID `10001`, dropped Linux capabilities, `RuntimeDefault` seccomp, internal-only DB Services, sanitized logs/errors, and `StatefulSet` instead of `Deployment` for MongoDB stability. Legacy Git-ignored `k8s/secret.yaml` and two obsolete credential-showing screenshots are excluded from Git.
 
 ## Cleanup Instructions
 
@@ -329,8 +316,9 @@ minikube -p faralpha kubectl -- --context faralpha delete -f k8s/app-hpa.yaml -f
 # minikube delete -p faralpha
 ```
 
-## Compliance & References
+## Audit & Evidence References
 
-- Requirement matrix: [`docs/assignment-compliance.md`](docs/assignment-compliance.md)
-- Evidence index: [`screenshots/INDEX.md`](screenshots/INDEX.md)
+- Final audit report: [`docs/FINAL-AUDIT.md`](docs/FINAL-AUDIT.md)
+- Compliance matrix: [`docs/assignment-compliance.md`](docs/assignment-compliance.md)
+- Screenshot & log index: [`screenshots/INDEX.md`](screenshots/INDEX.md)
 - Raw autoscaling CSV: [`screenshots/phase8-scaling-metrics.csv`](screenshots/phase8-scaling-metrics.csv)
