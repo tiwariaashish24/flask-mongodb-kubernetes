@@ -37,6 +37,8 @@ All screenshots below are genuine, unedited terminal captures from the `faralpha
 | [phase8-scaling-metrics.csv](phase8-scaling-metrics.csv) | 39-row timestamped baseline, load, peak, and cooldown metrics CSV from the original Phase 8 run. |
 | [phase9-evidence.txt](phase9-evidence.txt) | `mongo-0` cgroup throttling analysis (`timeoutSeconds: 10`), `FailedGetScale: Unauthorized` root-cause trace, `8/8` dry-runs, security scan, and final tests. |
 
+> **Docker Hub publication note:** `docker.io/tiwariiashish24/flask-mongodb-app:v1.0.0` (`sha256:7ee0715e42cb008acef55f30daf59eda08f19da0a4371ec8e4f3e1df42761c1c`) is published and verified live on both running `flask-app` pods. No Docker Hub GUI screenshot was provided, so none is fabricated or referenced.
+
 ## Excluded Images (Not Copied to Submission Repository)
 
 - Two obsolete early-setup screenshots (`development-history` originals) were **excluded** because they displayed an older `/items` implementation and legacy `k8s/secret.yaml` example credentials in the terminal.
